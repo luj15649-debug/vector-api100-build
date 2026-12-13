@@ -1,0 +1,6 @@
+run=49062323718 attempt=1 at=2026-12-13_03:46:26
+clone=success patch=success java=success sdk=success ninja=success build=success upload=success release=failure
+--- zips ---
+total 41572
+-rw-r--r-- 1 runner runner 35031025 Dec 13 03:41 Vector-vcanary-3120-1-Debug.zip
+-rw-r--r-- 1 runner runner  7534164 Dec 13 03:46 Vector-vcanary-3120-1-Release.zip
