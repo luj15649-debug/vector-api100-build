@@ -1,0 +1,62 @@
+name: Build Vector with API 100
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Checkout Vector
+        uses: actions/checkout@v7
+        with:
+          repository: JingMatrix/Vector
+          ref: master
+          submodules: recursive
+          fetch-depth: 0
+          path: Vector
+
+      - name: Re-enable libxposed API 100
+        working-directory: Vector
+        shell: bash
+        run: |
+          set -euo pipefail
+          F=daemon/src/main/kotlin/org/matrix/vector/daemon/data/FileSystem.kt
+          sed -i 's/targetApi >= 101 -> "MODERN"/targetApi >= 100 -> "MODERN"/' "$F"
+          sed -i '/targetApi == 100 -> "UNSUPPORTED"/d' "$F"
+          grep -n 'targetApi >=' "$F"
+
+      - name: Setup Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Setup ninja
+        uses: seanmiddleditch/gha-setup-ninja@v6
+        with:
+          version: 1.13.2
+
+      - name: Drop SDK cmake
+        shell: bash
+        run: rm -rf $ANDROID_HOME/cmake
+
+      - name: Build
+        working-directory: Vector
+        shell: bash
+        run: |
+          echo 'android.native.buildOutput=verbose' >> ~/.gradle/gradle.properties
+          echo 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
+          ./gradlew zipAll
+
+      - name: Upload modules
+        uses: actions/upload-artifact@v7
+        with:
+          name: Vector-modules
+          path: Vector/zygisk/release/*.zip
