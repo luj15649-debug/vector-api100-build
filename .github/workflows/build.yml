@@ -51,9 +51,11 @@ jobs:
         id: build
         run: |
           set -o pipefail
+          mkdir -p ~/.gradle
           echo 'android.native.buildOutput=verbose' >> ~/.gradle/gradle.properties
           echo 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
           cd Vector
+          chmod +x gradlew
           ./gradlew zipAll 2>&1 | tee /tmp/build.log
 
       - name: Upload modules
@@ -83,7 +85,7 @@ jobs:
           {
             echo "clone=$CLONE patch=$PATCH java=$JAVA sdk=$SDK ninja=$NINJA build=$BUILD upload=$UPLOAD"
             echo "--- tail build.log ---"
-            tail -n 80 /tmp/build.log 2>/dev/null || echo "(no build log)"
+            tail -n 120 /tmp/build.log 2>/dev/null || echo "(no build log)"
             echo "--- zips ---"
             ls -l ../Vector/zygisk/release/ 2>/dev/null
           } > status.txt
