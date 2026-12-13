@@ -83,12 +83,13 @@ jobs:
           cd st
           git checkout -b status || git checkout status
           {
+            echo "run=${{ github.run_id }} attempt=${{ github.run_attempt }} at=$(date -u +%F_%T)"
             echo "clone=$CLONE patch=$PATCH java=$JAVA sdk=$SDK ninja=$NINJA build=$BUILD upload=$UPLOAD"
-            echo "--- tail build.log ---"
-            tail -n 120 /tmp/build.log 2>/dev/null || echo "(no build log)"
+            echo "--- build.log ---"
+            if [ -f /tmp/build.log ]; then wc -l /tmp/build.log; tail -n 150 /tmp/build.log; else echo "(missing)"; fi
             echo "--- zips ---"
             ls -l ../Vector/zygisk/release/ 2>/dev/null
           } > status.txt
           git add status.txt
-          git -c user.name=ci -c user.email=ci@local commit -m "status"
+          git -c user.name=ci -c user.email=ci@local commit -m "status" --allow-empty
           git push -f origin status
