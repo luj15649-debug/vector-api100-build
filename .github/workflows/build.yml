@@ -66,6 +66,19 @@ jobs:
           name: Vector-modules
           path: Vector/zygisk/release/*.zip
 
+      - name: Publish release
+        id: rel
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="api100-${{ github.run_number }}"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" Vector/zygisk/release/*.zip \
+            --title "Vector API100 兼容构建 $TAG" \
+            --notes "JingMatrix/Vector master + 重新启用 libxposed API 100 加载。未签名（fork 无签名密钥），仅供 KSU/Magisk 作为模块刷入。"
+
       - name: Report
         if: always()
         continue-on-error: true
@@ -77,6 +90,7 @@ jobs:
           NINJA: ${{ steps.ninja.outcome }}
           BUILD: ${{ steps.build.outcome }}
           UPLOAD: ${{ steps.upload.outcome }}
+          REL: ${{ steps.rel.outcome }}
         run: |
           set +e
           git clone --depth 1 https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git st
@@ -84,9 +98,7 @@ jobs:
           git checkout -b status || git checkout status
           {
             echo "run=${{ github.run_id }} attempt=${{ github.run_attempt }} at=$(date -u +%F_%T)"
-            echo "clone=$CLONE patch=$PATCH java=$JAVA sdk=$SDK ninja=$NINJA build=$BUILD upload=$UPLOAD"
-            echo "--- build.log ---"
-            if [ -f /tmp/build.log ]; then wc -l /tmp/build.log; tail -n 150 /tmp/build.log; else echo "(missing)"; fi
+            echo "clone=$CLONE patch=$PATCH java=$JAVA sdk=$SDK ninja=$NINJA build=$BUILD upload=$UPLOAD release=$REL"
             echo "--- zips ---"
             ls -l ../Vector/zygisk/release/ 2>/dev/null
           } > status.txt
