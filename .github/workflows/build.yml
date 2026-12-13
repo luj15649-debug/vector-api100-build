@@ -5,58 +5,88 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 150
     steps:
-      - name: Checkout Vector
-        uses: actions/checkout@v7
-        with:
-          repository: JingMatrix/Vector
-          ref: master
-          submodules: recursive
-          fetch-depth: 0
-          path: Vector
+      - name: Clone Vector
+        id: clone
+        run: git clone --recursive --depth 1 --shallow-submodules https://github.com/JingMatrix/Vector.git Vector
 
       - name: Re-enable libxposed API 100
-        working-directory: Vector
-        shell: bash
+        id: patch
         run: |
           set -euo pipefail
-          F=daemon/src/main/kotlin/org/matrix/vector/daemon/data/FileSystem.kt
+          F=Vector/daemon/src/main/kotlin/org/matrix/vector/daemon/data/FileSystem.kt
           sed -i 's/targetApi >= 101 -> "MODERN"/targetApi >= 100 -> "MODERN"/' "$F"
           sed -i '/targetApi == 100 -> "UNSUPPORTED"/d' "$F"
           grep -n 'targetApi >=' "$F"
 
       - name: Setup Java
+        id: java
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
 
       - name: Setup Android SDK
+        id: sdk
         uses: android-actions/setup-android@v4
 
       - name: Setup ninja
+        id: ninja
         uses: seanmiddleditch/gha-setup-ninja@v6
         with:
           version: 1.13.2
 
       - name: Drop SDK cmake
-        shell: bash
+        id: cmake
         run: rm -rf $ANDROID_HOME/cmake
 
       - name: Build
-        working-directory: Vector
-        shell: bash
+        id: build
         run: |
+          set -o pipefail
           echo 'android.native.buildOutput=verbose' >> ~/.gradle/gradle.properties
           echo 'org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8 -XX:+UseParallelGC' >> ~/.gradle/gradle.properties
-          ./gradlew zipAll
+          cd Vector
+          ./gradlew zipAll 2>&1 | tee /tmp/build.log
 
       - name: Upload modules
+        id: upload
+        if: success()
         uses: actions/upload-artifact@v7
         with:
           name: Vector-modules
           path: Vector/zygisk/release/*.zip
+
+      - name: Report
+        if: always()
+        continue-on-error: true
+        env:
+          CLONE: ${{ steps.clone.outcome }}
+          PATCH: ${{ steps.patch.outcome }}
+          JAVA: ${{ steps.java.outcome }}
+          SDK: ${{ steps.sdk.outcome }}
+          NINJA: ${{ steps.ninja.outcome }}
+          BUILD: ${{ steps.build.outcome }}
+          UPLOAD: ${{ steps.upload.outcome }}
+        run: |
+          set +e
+          git clone --depth 1 https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git st
+          cd st
+          git checkout -b status || git checkout status
+          {
+            echo "clone=$CLONE patch=$PATCH java=$JAVA sdk=$SDK ninja=$NINJA build=$BUILD upload=$UPLOAD"
+            echo "--- tail build.log ---"
+            tail -n 80 /tmp/build.log 2>/dev/null || echo "(no build log)"
+            echo "--- zips ---"
+            ls -l ../Vector/zygisk/release/ 2>/dev/null
+          } > status.txt
+          git add status.txt
+          git -c user.name=ci -c user.email=ci@local commit -m "status"
+          git push -f origin status
