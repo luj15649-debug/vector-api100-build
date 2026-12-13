@@ -58,26 +58,32 @@ jobs:
           chmod +x gradlew
           ./gradlew zipAll 2>&1 | tee /tmp/build.log
 
-      - name: Upload modules
+      - name: Upload artifact
         id: upload
-        if: success()
+        if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: Vector-modules
           path: Vector/zygisk/release/*.zip
 
-      - name: Publish release
-        id: rel
-        if: success()
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Publish zips to branch out
+        id: publish
+        if: always()
         run: |
-          set -euo pipefail
-          TAG="api100-${{ github.run_number }}"
-          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" Vector/zygisk/release/*.zip \
-            --title "Vector API100 兼容构建 $TAG" \
-            --notes "JingMatrix/Vector master + 重新启用 libxposed API 100 加载。未签名（fork 无签名密钥），仅供 KSU/Magisk 作为模块刷入。"
+          {
+            set -x
+            ls -l Vector/zygisk/release/
+            git clone --depth 1 https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git out
+            cd out
+            git checkout --orphan out
+            git rm -rf . >/dev/null
+            cp ../Vector/zygisk/release/*.zip .
+            ls -l
+            git add -A
+            git -c user.name=ci -c user.email=ci@local commit -m "build ${{ github.run_id }}"
+            git push -f origin out
+          } > /tmp/publish.log 2>&1
 
       - name: Report
         if: always()
@@ -85,20 +91,20 @@ jobs:
         env:
           CLONE: ${{ steps.clone.outcome }}
           PATCH: ${{ steps.patch.outcome }}
-          JAVA: ${{ steps.java.outcome }}
-          SDK: ${{ steps.sdk.outcome }}
-          NINJA: ${{ steps.ninja.outcome }}
           BUILD: ${{ steps.build.outcome }}
           UPLOAD: ${{ steps.upload.outcome }}
-          REL: ${{ steps.rel.outcome }}
+          PUBLISH: ${{ steps.publish.outcome }}
         run: |
           set +e
           git clone --depth 1 https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git st
           cd st
           git checkout -b status || git checkout status
+          rm -f status.txt
           {
-            echo "run=${{ github.run_id }} attempt=${{ github.run_attempt }} at=$(date -u +%F_%T)"
-            echo "clone=$CLONE patch=$PATCH java=$JAVA sdk=$SDK ninja=$NINJA build=$BUILD upload=$UPLOAD release=$REL"
+            echo "run=${{ github.run_id }} at=$(date -u +%F_%T)"
+            echo "clone=$CLONE patch=$PATCH build=$BUILD upload=$UPLOAD publish=$PUBLISH"
+            echo "--- publish.log ---"
+            tail -n 40 /tmp/publish.log 2>/dev/null || echo "(none)"
             echo "--- zips ---"
             ls -l ../Vector/zygisk/release/ 2>/dev/null
           } > status.txt
